@@ -107,6 +107,7 @@ input:focus,textarea:focus{outline:none;border-color:var(--pink)}
       <span class="sep"></span>
       <button class="btn" id="btnGrupos">Destinos</button>
       <button class="btn" id="btnConectar">Reconectar</button>
+      <button class="btn" id="btnCodigo">Conectar por código</button>
       <button class="btn" id="btnTrocar">Trocar número</button>
     </div>
   </section>
@@ -296,14 +297,16 @@ input:focus,textarea:focus{outline:none;border-color:var(--pink)}
   // Conectar por QR ou por código: o número é opcional (vazio = só QR)
   const pedirNumero = () => {
     let salvo = ''; try { salvo = localStorage.getItem('numeroBot') || ''; } catch {}
-    const n = prompt('Quer conectar também por código?\nDigite o número do bot com 55 e DDD (ex.: 5511999998888).\nDeixe vazio para usar só o QR Code.', salvo);
+    const n = prompt('Número do bot com 55 e DDD, só números (ex.: 5511999998888):', salvo);
     if (n === null) return null;
     const d = n.replace(/\D/g, '');
+    if (d.length < 12) { aviso('Número incompleto: use 55 + DDD + número', 'erro'); return null; }
     try { if (d) localStorage.setItem('numeroBot', d); } catch {}
     return d;
   };
-  $('btnConectar').onclick = () => { const numero = pedirNumero(); if (numero === null) return; qrEspera(); rodar(WF.conectar, { nova_sessao: false, numero }, 'Reconectando'); };
-  $('btnTrocar').onclick = () => { if (!confirm('Trocar o número conectado?')) return; const numero = pedirNumero(); if (numero === null) return; qrEspera(); rodar(WF.conectar, { nova_sessao: true, numero }, 'Gerando QR'); };
+  $('btnConectar').onclick = () => { qrEspera(); rodar(WF.conectar, { nova_sessao: false }, 'Reconectando'); };
+  $('btnCodigo').onclick = () => { const numero = pedirNumero(); if (!numero) return; qrEspera(); rodar(WF.conectar, { nova_sessao: false, numero }, 'Gerando código'); };
+  $('btnTrocar').onclick = () => confirm('Trocar o número conectado?') && (qrEspera(), rodar(WF.conectar, { nova_sessao: true }, 'Gerando QR'));
   $('btnPausar').onclick = async () => {
     if (ativo && !confirm('Pausar os disparos?')) return;
     try { await api(`/actions/workflows/${WF.disparo}/${ativo ? 'disable' : 'enable'}`, { method: 'PUT' }); aviso(ativo ? 'Pausado' : 'Retomado', 'ok'); agenda(); }
