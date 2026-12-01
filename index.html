@@ -57,7 +57,10 @@ td.p{max-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .it .d{font-size:12px;color:var(--mut);margin-top:2px;display:flex;gap:6px;align-items:center}
 .vazio{color:var(--mut);font-size:13px;padding:6px 0}
 .cab{display:flex;align-items:center;justify-content:space-between;gap:8px}
-#qrBox{display:none;align-items:center;text-align:center}
+#qrBox{display:none;flex-direction:column;align-items:center;text-align:center;gap:10px}
+#codBox{display:none;flex-direction:column;align-items:center;gap:6px;margin-top:6px}
+#codTxt{font-size:34px;font-weight:700;letter-spacing:.18em;font-family:ui-monospace,Menlo,Consolas,monospace;color:#fff}
+#codBox .dica{font-size:12px;opacity:.7}
 #qrBox img{width:240px;height:240px;background:#fff;border-radius:12px;padding:10px}
 #msg{position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);opacity:0;transition:.25s;background:var(--card2);border:1px solid var(--line);padding:11px 16px;border-radius:10px;font-size:13px;z-index:20;max-width:90vw}
 #msg.show{opacity:1;transform:translate(-50%,0)}#msg.ok{border-color:var(--ok)}#msg.erro{border-color:var(--bad)}
@@ -111,6 +114,11 @@ input:focus,textarea:focus{outline:none;border-color:var(--pink)}
   <section class="card" id="qrBox" style="margin-bottom:var(--gap)">
     <span class="rot">Leia no WhatsApp › Aparelhos conectados</span>
     <img id="qrImg" alt="QR Code">
+    <div id="codBox">
+      <span class="rot">Ou digite este código no celular</span>
+      <div id="codTxt"></div>
+      <span class="dica">Aparelhos conectados › Conectar aparelho › Conectar com número de telefone</span>
+    </div>
   </section>
 
   <section class="grid">
@@ -244,6 +252,9 @@ input:focus,textarea:focus{outline:none;border-color:var(--pink)}
     if (s.whatsapp === 'CONECTADO') sintonizando = 0;
     $('qrBox').style.display = qr || Date.now() < sintonizando ? 'flex' : 'none';
     if (qr && $('qrImg').src !== s.qr) $('qrImg').src = s.qr;
+    const cod = s.whatsapp === 'AGUARDANDO_QR' && s.codigo;
+    $('codBox').style.display = cod ? 'flex' : 'none';
+    $('codTxt').textContent = cod || '';
 
     const env = s.ultimos_envios || [];
     $('tbEnvios').innerHTML = env.length ? env.map((e) => `<tr><td class="q">${esc(String(e.dataHora).slice(0, 16))}</td><td class="p" title="${esc(e.produto)}">${esc(e.produto)}</td><td class="q">${esc(e.destino)}</td><td class="q"><span class="tag ${e.resultado === 'ERRO' ? 'bad' : e.resultado === 'OK' ? 'ok' : 'pk'}">${({ OK: 'ok', ERRO: 'erro', ENQUETE: 'enquete', CUPOM: 'cupom', AJUSTE: 'preços', IMPORTADO: 'importado' })[e.resultado] || String(e.resultado || '').toLowerCase()}</span></td></tr>`).join('')
@@ -281,9 +292,18 @@ input:focus,textarea:focus{outline:none;border-color:var(--pink)}
 
   $('btnDisparar').onclick = () => confirm('Disparar uma oferta agora?') && rodar(WF.disparo, { forcar: true, teste: false }, 'Disparando');
   $('btnSimular').onclick = () => rodar(WF.disparo, { forcar: true, teste: true }, 'Simulação iniciada');
-  const qrEspera = () => { sintonizando = Date.now() + 6 * 60_000; $('qrImg').removeAttribute('src'); $('qrBox').style.display = 'flex'; };
-  $('btnConectar').onclick = () => { qrEspera(); rodar(WF.conectar, { nova_sessao: false }, 'Reconectando'); };
-  $('btnTrocar').onclick = () => confirm('Trocar o número conectado?') && (qrEspera(), rodar(WF.conectar, { nova_sessao: true }, 'Gerando QR'));
+  const qrEspera = () => { sintonizando = Date.now() + 6 * 60_000; $('qrImg').removeAttribute('src'); $('codBox').style.display = 'none'; $('qrBox').style.display = 'flex'; };
+  // Conectar por QR ou por código: o número é opcional (vazio = só QR)
+  const pedirNumero = () => {
+    let salvo = ''; try { salvo = localStorage.getItem('numeroBot') || ''; } catch {}
+    const n = prompt('Quer conectar também por código?\nDigite o número do bot com 55 e DDD (ex.: 5511999998888).\nDeixe vazio para usar só o QR Code.', salvo);
+    if (n === null) return null;
+    const d = n.replace(/\D/g, '');
+    try { if (d) localStorage.setItem('numeroBot', d); } catch {}
+    return d;
+  };
+  $('btnConectar').onclick = () => { const numero = pedirNumero(); if (numero === null) return; qrEspera(); rodar(WF.conectar, { nova_sessao: false, numero }, 'Reconectando'); };
+  $('btnTrocar').onclick = () => { if (!confirm('Trocar o número conectado?')) return; const numero = pedirNumero(); if (numero === null) return; qrEspera(); rodar(WF.conectar, { nova_sessao: true, numero }, 'Gerando QR'); };
   $('btnPausar').onclick = async () => {
     if (ativo && !confirm('Pausar os disparos?')) return;
     try { await api(`/actions/workflows/${WF.disparo}/${ativo ? 'disable' : 'enable'}`, { method: 'PUT' }); aviso(ativo ? 'Pausado' : 'Retomado', 'ok'); agenda(); }
